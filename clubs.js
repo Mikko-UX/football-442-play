@@ -93,9 +93,18 @@ const LEAGUES = [
     ['Sønderjyske', 'royal', ''], ['Vejle', 'red', ''], ['Viborg', 'green', ''],
   ] },
   { id: 'vl', n: 'Veikkausliiga (Suomi)', clubs: [
-    ['AC Oulu', 'yellow', ''], ['FC Haka', 'green', ''], ['FC Lahti', 'white', ''], ['Gnistan', 'royal', ''], ['HJK', 'royal', ''],
-    ['IFK Mariehamn', 'green', ''], ['Ilves', 'yellow', ''], ['Inter Turku', 'black', ''], ['KTP', 'royal', ''], ['KuPS', 'yellow', ''],
-    ['SJK', 'red', ''], ['VPS', 'sky', ''],
+    ['AC Oulu', 'yellow', 'Pentti|Sipola,Lietsa,Pitkänen,Parkkila|Paananen,Ojala,Jokelainen,Tiihonen|Karjalainen,Riski'],
+    ['FC Lahti', 'white', 'Hakala|Lehtonen,Sans,Müller,Dantas|Heikkinen,Montiel,Koskinen,Ferreira|Lindholm,Belabid'],
+    ['FF Jaro', 'navy', 'Vits|Kass,Gunnarsson,Bjonbäck,Brunell|Ogungbaro,Skau,Kawo,Weckström|Zetterström,Holmäng'],
+    ['Gnistan', 'royal', 'Virtanen|Dahlström,Ruxi,Costa,Arko-Mensah|Eremenko,Europaeus,Eremenko,Hannula|Atarah,Latonen'],
+    ['HJK', 'royal', 'Öst|Cissokho,Tikkanen,Simojoki,Montano|Ring,Cicale,Mentu,Lingman|Borchers,Ezeh'],
+    ['IFK Mariehamn', 'green', 'Lund|Nurmi,Soiniemi,Ward,Koivisto|van der Heyden,Dahlström,Svedberg,Bergvik|Larsson,Nuñez'],
+    ['Ilves', 'yellow', 'Krkalić|Rale,Pettersson,Väisänen,Wallius|Raap,Stjopin,Popovitch,Ala-Myllymäki|Hytönen,Coulibaly'],
+    ['Inter Turku', 'black', 'Huuhtanen|Niska,Hämäläinen,Granlund,Ivanov|Ahiabu,Yli-Kokko,Laine,Ampofo|Sjögrell,Tuominen'],
+    ['KuPS', 'yellow', 'Kreidl|Heiskanen,Nuhu,Savolainen,Lötjönen|Voutilainen,Pennanen,Gasc,Kujasalo|Engvall,Moreno'],
+    ['SJK', 'red', 'Paunio|Costantini,Pires,Väistö,Murilo|Yussif,Boström,Hänninen,Vesterbacka|Sousa,Streng'],
+    ['TPS', 'white', 'Henriksson|Häggström,Turkki,Azongnitode,Sihvonen|Juvanteny,Könkkölä,Hradecky,Zaal|Harjanne,Ivanovic'],
+    ['VPS', 'sky', 'Piispa|Mané,Simpson,Rönnberg,Okereke|Lima,Lindholm,Terrnava,Salomaa|Holmelund,Muzinga'],
   ] },
 ];
 function parseSq(s) {
