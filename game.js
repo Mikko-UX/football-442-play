@@ -82,8 +82,19 @@ function duelCard(pc, card) {
 function hideDuel() { $('#duel').className = ''; $('#duelToggle').style.display = 'none'; }
 
 
-// pelin äänet on poistettu: tyhjät metodit pitävät kutsut toimivina
-const sfx = { roll() {}, cheer() {}, goal() {}, ole() {}, clip() {} };
+// pelin äänet: taustamusiikki, maali, onnistunut toiminto ja pilli
+const _au = n => { const a = new Audio(`assets/audio/${n}.mp3`); a.preload = 'auto'; return a; };
+const _snd = { whistle: _au('whistle'), goal: _au('goal'), success: _au('success'), bg: _au('background') };
+_snd.bg.loop = true; _snd.bg.volume = 0.05;
+const _play = (a, vol) => { try { a.pause(); a.currentTime = 0; if (vol != null) a.volume = vol; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
+const sfx = {
+  roll() {}, cheer() {}, ole() {}, clip() {},
+  goal() { _play(_snd.goal, 0.8); },
+  success() { _play(_snd.success, 0.6); },
+  whistle(n = 1) { _play(_snd.whistle, 0.7); if (n > 1) setTimeout(() => { const c = _snd.whistle.cloneNode(); c.volume = 0.7; c.play().catch(() => {}); }, 1500); },
+  bgStart() { try { const r = _snd.bg.play(); if (r && r.catch) r.catch(() => {}); } catch (e) {} },
+  bgStop() { try { _snd.bg.pause(); _snd.bg.currentTime = 0; } catch (e) {} },
+};
 
 // ------------------------------------------------------------------ dice
 const cube = { rx: 0, ry: 0, spin: 0 };
@@ -459,15 +470,15 @@ async function tackle(a, att, def, defBonus = 0) {
   if (dd.card) { await useCard(d, dd.card); duelCard(def, dd.card); if (dd.card.type === 'steal') steal = true; else bD = dd.card.v; }
   let keep;
   if (steal && !skill) { log(`${esc(def.name)} varastaa pallon!`, 'hi'); keep = false; }
-  else if (skill && !steal) { log(`Skill Pass! ${esc(att.name)} säilyttää pallon.`, 'hi'); keep = true; sfx.cheer(false); }
+  else if (skill && !steal) { log(`Skill Pass! ${esc(att.name)} säilyttää pallon.`, 'hi'); keep = true; }
   else {
     const va = await roll(a, 10, `${att.name} hyökkää`, { vs: true, good: v => v >= 6, hint: `Hyökkäys ${att.as + bA}+D10 vs puolustus ${def.ds + bD + defBonus}+D10. Voittotodennäköisyys <mark>${Math.round(pGE(att.as + bA, def.ds + bD + defBonus) * 100)} %</mark>.` });
     const A = att.as + va + bA, need = A - def.ds - bD - defBonus + 1;
     const vd = await roll(d, 10, `${def.name} puolustaa`, { vs: true, good: v => v >= need, hint: `Hyökkääjä heitti <b>${va}</b> → summa <b>${A}</b>. Voitat pallon, jos puolustus ${def.ds + bD + defBonus}+D10 on yli ${A}: ${fmtNeed(need, '≥')}.` });
-    const D = def.ds + vd + bD + defBonus; keep = A >= D; if (keep) sfx.cheer(false);
+    const D = def.ds + vd + bD + defBonus; keep = A >= D;
     log(`Hyökkäys ${att.as}+${va}${bA ? '+' + bA : ''} = <b>${A}</b> vs puolustus ${def.ds}+${vd}${bD ? '+' + bD : ''}${defBonus ? '+' + defBonus : ''} = <b>${D}</b> → ${keep ? `${esc(att.name)} säilyttää pallon` : `${esc(def.name)} voittaa pallon`}`, 'hi');
   }
-  highlight([]); hideDuel(); return keep;
+  sfx.success(); highlight([]); hideDuel(); return keep;
 }
 // laukaus: palauttaa 'goal' | 'save'
 async function shoot(a, shooter) {
@@ -508,7 +519,7 @@ async function shoot(a, shooter) {
   if (kick > save) {
     // pallo lentää verkkoon maalivahdin ohi
     S.ballOverride = { x: goalX, y: 50 + (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 8), ox: deep, oy: 0, r: 1 }; sync(); await sleep(800);
-    S.score[a]++; renderAll(); sfx.cheer(true); sfx.goal(); sfx.ole(); S.endNote = `Maali! ${esc(shooter.name)} (${esc(T(a).name)}), tilanne ${S.score[0]}–${S.score[1]}.`; log(`MAALI! ${esc(shooter.name)} (${esc(T(a).name)}) – ${S.score[0]}–${S.score[1]}`, 'goal');
+    S.score[a]++; renderAll(); sfx.goal(); S.endNote = `Maali! ${esc(shooter.name)} (${esc(T(a).name)}), tilanne ${S.score[0]}–${S.score[1]}.`; log(`MAALI! ${esc(shooter.name)} (${esc(T(a).name)}) – ${S.score[0]}–${S.score[1]}`, 'goal');
     await banner('MAALI!', `${esc(shooter.name)} · ${S.score[0]} – ${S.score[1]}`, 2200); return 'goal';
   }
   // pallo lentää maalivahdin käsiin
@@ -571,7 +582,7 @@ async function passBall(ctx, from, to, card) {
   highlight([]); hideDuel();
   const dpc = defAt(q, to.r, to.c);
   if (v <= need && need > 0) {
-    log('Syöttö onnistuu.'); sfx.cheer(false);
+    log('Syöttö onnistuu.'); sfx.success();
     // pallo liikkuu hitaasti syötön kohteeseen ennen mahdollista pallonriistoa
     ctx.ball = to; S.ball = to; sync(); await sleep(1300);
     if (dpc) {
@@ -614,6 +625,7 @@ const restoreOthers = ctx => { for (const t of S.teams) for (const pc of t.piece
 const defsAt = (team, r, c) => T(team).pieces.filter(x => x.pos !== 'GK' && !x.inAtt && x.r === r && x.c === c);
 async function cornerKick(ctx) {
   const { p, q } = ctx;
+  sfx.whistle();
   const side = await roll(p, 6, 'Kulma: puoli', { minor: true });
   const cc = side <= 3 ? 0 : 5, cr = p === 0 ? 1 : 8;
   cornerMark(cr, cc);
@@ -1004,10 +1016,10 @@ async function playHalf(h) {
   S.half = h; dealTactics(); S.left = [T(0).coach.attacks, T(1).coach.attacks];
   let p = h === 1 ? S.starter : 1 - S.starter; S.turn = p; renderAll();
   log(`—— ${h}. puoliaika alkaa. Jaettiin taktiikkakortit: ${T(0).hand.length} / ${T(1).hand.length}`, 'hi');
-  await banner(`${h}. PUOLIAIKA`, `${esc(T(p).name)} aloittaa`, 1700);
+  sfx.whistle(); await banner(`${h}. PUOLIAIKA`, `${esc(T(p).name)} aloittaa`, 1700);
   while (S.left[0] > 0 || S.left[1] > 0) { if (S.left[p] > 0) await takeTurn(p); p = 1 - p; }
   if (h === 1) for (const t of [0, 1]) { T(t).hand = []; }
-  renderAll();
+  renderAll(); sfx.whistle(h === 2 ? 2 : 1);
   if (h === 1) await banner('TAUKO', `${S.score[0]} – ${S.score[1]}`, 1600);
 }
 // yksi rangaistuspotku: potkaisija vs maalivahti, maalintekokortit sallittu. Palauttaa true jos maali
@@ -1059,6 +1071,7 @@ const penBoard = {
   hide() { $$('.penboard,#penscore').forEach(e => e.remove()); },
 };
 async function shootout() {
+  sfx.whistle();
   await banner('RANGAISTUSPOTKUT', '', 1500);
   // viisi parasta potkijaa: korkein potkutaito valitaan automaattisesti
   const ks = [0, 1].map(t => [...T(t).pieces.filter(x => x.pos !== 'GK')].sort((x, y) => y.shot - x.shot || Math.random() - 0.5).slice(0, 5));
@@ -1360,7 +1373,7 @@ async function runMatch(cfg) {
   });
   $('#log').innerHTML = ''; buildTokens(); renderAll();
   await drawOverlay();
-  S.started = true;
+  S.started = true; sfx.bgStart();
   if (cfg.scenario === 'pen') { dealTactics(); S.half = 2; renderAll(); await finish(await shootout(), true); return; }
   if (cfg.scenario === 'corner') { await cornerScenario(); return; }
   await firstAttacker();
@@ -1383,6 +1396,6 @@ function bindUI() {
 }
 async function main() {
   initDice(); bindUI(); renderStatus();
-  while (true) { const cfg = await menu(); await runMatch(cfg); }
+  while (true) { sfx.bgStop(); const cfg = await menu(); await runMatch(cfg); }
 }
 main();
