@@ -82,65 +82,8 @@ function duelCard(pc, card) {
 function hideDuel() { $('#duel').className = ''; $('#duelToggle').style.display = 'none'; }
 
 
-// ------------------------------------------------------------------ äänet (WebAudio, ei äänitiedostoja)
-const sfx = (() => {
-  let ctx = null;
-  const get = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (ctx.state === 'suspended') ctx.resume(); return ctx; };
-  const noise = (c, d) => { const b = c.createBuffer(1, Math.max(1, Math.floor(c.sampleRate * d)), c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; return b; };
-  return {
-    // nopan kolinaa: lyhyitä napsahduksia, jotka harvenevat
-    roll(dur = 0.9) {
-      const c = get(); if (!c) return; const t0 = c.currentTime + 0.01; let t = 0;
-      while (t < dur) {
-        const src = c.createBufferSource(); src.buffer = noise(c, 0.03);
-        const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500 + Math.random() * 3000; f.Q.value = 2.5;
-        const g = c.createGain(), v = 0.5 * (1 - t / dur) + 0.08; g.gain.setValueAtTime(v, t0 + t); g.gain.exponentialRampToValueAtTime(0.001, t0 + t + 0.035);
-        src.connect(f); f.connect(g); g.connect(c.destination); src.start(t0 + t);
-        t += 0.04 + Math.random() * 0.04 + (t / dur) * 0.09;
-      }
-    },
-    // äänileikkeet (assets/audio), jos soitto ei onnistu käytetään selaimen puheääntä
-    clip(name, fallback) {
-      try {
-        const a = new Audio(`assets/audio/${name}.m4a`); a.volume = 1;
-        const p = a.play(); if (p && p.catch) p.catch(() => { if (fallback) fallback(); });
-      } catch (e) { if (fallback) fallback(); }
-    },
-    goal() { this.clip('goal', () => this.goalSpeech()); },
-    ole() { this.clip('hurraa'); setTimeout(() => this.clip('ole', () => this.oleSpeech()), 1700); },
-    // GOOOAAL-huuto selaimen puheäänellä
-    goalSpeech() {
-      try {
-        if (!('speechSynthesis' in window)) return;
-        const u = new SpeechSynthesisUtterance('Goooooaaaaal!');
-        const v = speechSynthesis.getVoices().find(x => /^en(-|_)/i.test(x.lang)); if (v) u.voice = v;
-        u.lang = v ? v.lang : 'en-GB'; u.rate = 0.55; u.pitch = 1.25; u.volume = 1;
-        speechSynthesis.cancel(); speechSynthesis.speak(u);
-      } catch (e) { /* ei puhesyntetisaattoria */ }
-    },
-    // yleisön laulu "Olé, olé, olé"
-    oleSpeech() {
-      try {
-        if (!('speechSynthesis' in window)) return;
-        const voices = speechSynthesis.getVoices(), v = voices.find(x => /^es(-|_)/i.test(x.lang)) || voices.find(x => /^it(-|_)/i.test(x.lang));
-        const sing = (txt, pitch, rate, lang) => { const u = new SpeechSynthesisUtterance(txt); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = lang; u.pitch = pitch; u.rate = rate; u.volume = 1; speechSynthesis.speak(u); };
-        sing('Hurraa!', 1.3, 0.9, 'fi-FI');
-        [1.0, 1.25, 1.0, 1.25, 1.5].forEach((p, i) => sing(i < 4 ? 'Olee, olee, olee' : 'Olee olee olee oleee', p, 0.8, 'es-ES'));
-      } catch (e) { /* ei puhesyntetisaattoria */ }
-    },
-    // yleisön hurraus
-    cheer(big) {
-      const c = get(); if (!c) return; const dur = big ? 3.2 : 1.4, t0 = c.currentTime + 0.01;
-      const src = c.createBufferSource(); src.buffer = noise(c, dur);
-      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(700, t0); bp.frequency.linearRampToValueAtTime(1500, t0 + dur * 0.4); bp.Q.value = 0.8;
-      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 300;
-      const g = c.createGain(), peak = big ? 0.55 : 0.28;
-      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + 0.35); g.gain.setValueAtTime(peak, t0 + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-      const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 9; lg.gain.value = peak * 0.25; lfo.connect(lg); lg.connect(g.gain);
-      src.connect(bp); bp.connect(hp); hp.connect(g); g.connect(c.destination); src.start(t0); lfo.start(t0); src.stop(t0 + dur); lfo.stop(t0 + dur);
-    },
-  };
-})();
+// pelin äänet on poistettu: tyhjät metodit pitävät kutsut toimivina
+const sfx = { roll() {}, cheer() {}, goal() {}, ole() {}, clip() {} };
 
 // ------------------------------------------------------------------ dice
 const cube = { rx: 0, ry: 0, spin: 0 };
@@ -377,38 +320,84 @@ function renderAll() { renderPanels(); renderStatus(); sync(); }
 // ------------------------------------------------------------------ päätökset (ihmiset klikkaa, tekoäly päättää)
 let pending = null;
 /* spec: { msg, info?(sel), targets?:[piece], cardPred?, buttons:[{label,value,needsTarget,primary}], ai?() } */
+// klikattavat ruudut kentällä (liikkumisen kohderuudun valinta)
+function showCells(cells, sel, onPick) {
+  hideCells(); if (!cells || !cells.length) return;
+  const board = $('#board');
+  for (const c of cells) {
+    if (c.disabled) continue;
+    const e = document.createElement('div'); e.className = 'mvcell' + (c.opp ? ' opp' : ''); e.dataset.r = c.nr; e.dataset.c = c.nc;
+    e.style.left = `${(8 - c.nr) / 8 * 100}%`; e.style.top = `${c.nc / 6 * 100}%`;
+    e.title = c.opp ? `Ruudussa vastustaja ${c.opp.name}` : 'Vapaa ruutu';
+    e.onclick = () => { sel.cell = { r: c.nr, c: c.nc }; $$('.mvcell').forEach(x => x.classList.toggle('chosen', x === e)); onPick(); };
+    board.append(e);
+  }
+}
+function hideCells() { $$('.mvcell').forEach(e => e.remove()); }
+// taktiikkakortin lento kädestä pelaajakortin päälle ja takaisin
+function cardRect(t, card) { const i = T(t).hand.indexOf(card), el = $(`#panel${t} .tcard[data-i="${i}"]`); return el ? el.getBoundingClientRect() : null; }
+function flyCard(card, from, to, cb) {
+  if (!from || !to) { cb && cb(); return; }
+  const i = document.createElement('img'); i.src = card.img; i.className = 'flycard'; i.alt = '';
+  Object.assign(i.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
+  document.body.append(i);
+  requestAnimationFrame(() => requestAnimationFrame(() => Object.assign(i.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px' })));
+  setTimeout(() => { i.remove(); cb && cb(); }, 520 / Math.min(S.speed, 2));
+}
+// valittu kortti näkyy pienenä pelaajakortin päällä; sitä klikkaamalla se palaa käteen
+function syncSelCard(t, spec, sel) {
+  const P = pending; if (!P) return;
+  const target = spec.cardOn || null, cw = target ? $(`#duel .dc[data-uid="${target.uid}"] .cw`) : null, have = $('.selcard');
+  if (sel.card && (!have || P.attached !== sel.card)) {
+    if (have) have.remove();
+    if (!cw) { P.attached = null; return; }
+    const card = sel.card, r = cw.getBoundingClientRect(), k = $('#duel').classList.contains('small') ? 0.38 : 0.42, w = r.width * k;
+    P.attached = card;
+    flyCard(card, cardRect(t, card), { left: r.right + r.width * 0.08 - w, top: r.bottom + r.height * 0.03 - w, width: w, height: w }, () => {
+      if (pending !== P || sel.card !== card) return;
+      const c2 = $(`#duel .dc[data-uid="${target.uid}"] .cw`); if (!c2 || $('.selcard')) return;
+      const el = document.createElement('img'); el.className = 'usedcard selcard'; el.src = card.img; el.alt = card.label; el.title = 'Klikkaa palauttaaksesi kortin käteen';
+      el.onclick = e => { e.stopPropagation(); P.toggleCard(card); }; c2.append(el);
+    });
+  } else if (!sel.card && P.attached) {
+    const card = P.attached; P.attached = null;
+    if (have) { const from = have.getBoundingClientRect(); have.remove(); flyCard(card, from, cardRect(t, card)); }
+  }
+}
 function decide(t, spec) {
   if (!T(t).human) {
     return (async () => {
       setMsg(`${nameHTML(t)} miettii…`); await sleep(520);
       const r = spec.ai ? spec.ai() : { btn: spec.buttons[0].value };
-      return { btn: r.btn, target: r.target || null, card: r.card || null };
+      return { btn: r.btn, target: r.target || null, card: r.card || null, cell: r.cell || null };
     })();
   }
   return new Promise(resolve => {
-    const sel = { target: null, card: null };
+    const sel = { target: null, card: null, cell: null };
     S.selectable = new Set(spec.targets || []); S.selected = null;
-    pending = { team: t, pred: spec.cardPred || null, sel };
+    showCells(spec.cells, sel, () => ui());
+    pending = { team: t, pred: spec.cardPred || null, sel, attached: null };
     const ui = () => {
       setMsg(spec.msg);
       const sg = spec.suggest ? spec.suggest(sel) : null; pending.rec = sg ? sg.card : null;
       pending.probs = new Map(); if (spec.prob && spec.cardPred) for (const c of T(t).hand) if (spec.cardPred(c)) { const p = spec.prob(c, sel); if (p != null) pending.probs.set(c, p); }
       $('#info').innerHTML = (spec.info ? spec.info(sel) || '' : '') + (sg ? `<br>${sg.text}` : '');
       const sc = sel.card || (sg && sg.card);
-      $('#cardprev').innerHTML = sc ? `<img src="${sc.img}" alt=""><div>${sel.card ? 'Valittu kortti' : 'Suositeltu kortti'}: <b>${sc.label}</b>${sel.card ? '' : '<br><small>Klikkaa korttia kädessäsi ottaaksesi sen käyttöön</small>'}</div>` : '';
+      $('#cardprev').innerHTML = sc ? `<img src="${sc.img}" alt=""><div>${sel.card ? 'Valittu kortti' : 'Suositeltu kortti'}: <b>${sc.label}</b>${sel.card ? '' : '<br><small>Klikkaa tätä korttia tai korttia kädessäsi ottaaksesi sen käyttöön</small>'}</div>` : '';
       if (spec.preview) spec.preview(sel);
       const a = $('#actions'); a.innerHTML = '';
       for (const b of spec.buttons) {
         const e = btn(b.label, 'abtn' + (b.primary ? ' primary' : ''), () => finish(b));
-        e.disabled = !!(b.needsTarget && !sel.target) || !!b.disabled; a.append(e);
+        e.disabled = !!(b.needsTarget && !sel.target) || !!(b.needsCell && !sel.cell) || !!b.disabled; a.append(e);
       }
-      S.selected = sel.target; renderPanels(); sync();
+      S.selected = sel.target; renderPanels(); sync(); syncSelCard(t, spec, sel);
+      const cp = $('#cardprev'); cp.style.cursor = sc ? 'pointer' : ''; cp.onclick = sc ? () => pending && pending.toggleCard(sc) : null;
     };
     pending.toggleCard = c => { sel.card = sel.card === c ? null : c; ui(); };
     pending.pickTarget = pc => { if (!S.selectable.has(pc)) return; sel.target = pc; ui(); };
     const finish = b => {
-      pending = null; S.selectable = new Set(); S.selected = null; $('#actions').innerHTML = ''; $('#info').innerHTML = ''; $('#cardprev').innerHTML = ''; if (spec.preview) hideDuel();
-      renderPanels(); sync(); resolve({ btn: b.value, target: sel.target, card: sel.card });
+      $$('.selcard').forEach(e => e.remove()); pending = null; S.selectable = new Set(); S.selected = null; $('#actions').innerHTML = ''; $('#info').innerHTML = ''; $('#cardprev').innerHTML = ''; $('#cardprev').onclick = null; if (spec.preview) hideDuel();
+      renderPanels(); sync(); hideCells(); resolve({ btn: b.value, target: sel.target, card: sel.card, cell: sel.cell });
     };
     ui();
   });
@@ -427,6 +416,7 @@ async function tackle(a, att, def, defBonus = 0) {
   log(`Pallonriisto: <b>${esc(att.name)}</b> (HT ${att.as}) vs <b>${esc(def.name)}</b> (PT ${def.ds}${defBonus ? '+' + defBonus : ''})`, 'hi');
   const pAtt = (c, bA = 0) => pGE(att.as + bA + (c && c.type === 'attack' ? c.v : 0), def.ds + defBonus);
   const da = await decide(a, {
+    cardOn: att,
     msg: `${nameHTML(a)}: pallonriisto – ${esc(att.name)} (hyökkäystaito ${att.as}) vastaan ${esc(def.name)} (puolustustaito ${def.ds}). Valitse tarvittaessa <b>Hyökkäys +n</b> tai <b>Skill Pass</b>.`,
     cardPred: c => c.type === 'attack' || c.type === 'skill',
     buttons: [{ label: 'Jatka', value: 'go', primary: true }],
@@ -447,6 +437,7 @@ async function tackle(a, att, def, defBonus = 0) {
   if (da.card) { await useCard(a, da.card); duelCard(att, da.card); if (da.card.type === 'skill') skill = true; else if (da.card.type === 'attack') bA = da.card.v; }
   const pDef = c => skill ? (c && c.type === 'steal' ? 0.6 : 0.02) : c && c.type === 'steal' ? 1 : 1 - pGE(att.as + bA, def.ds + defBonus + (c && c.type === 'defense' ? c.v : 0));
   const dd = await decide(d, {
+    cardOn: def,
     msg: `${nameHTML(d)}: puolustus! ${skill ? 'Hyökkääjä käytti <b>Skill Passin</b> – vain <b>Steal the Ball</b> auttaa.' : 'Valitse <b>Puolustus +n</b> tai <b>Steal the Ball</b>.'}`,
     cardPred: c => skill ? c.type === 'steal' : (c.type === 'defense' || c.type === 'steal'),
     buttons: [{ label: 'Jatka', value: 'go', primary: true }],
@@ -487,6 +478,7 @@ async function shoot(a, shooter) {
   log(`<b>${esc(shooter.name)}</b> laukoo! (potku ${shooter.shot}) vs ${esc(gk.name)} (torjunta ${gk.save})`, 'hi');
   const pGoal = (c, bD = 0) => pGE(shooter.shot + (c && c.type === 'shot' ? c.v : 0), gk.save + bD, true);
   const ca = await decide(a, {
+    cardOn: shooter,
     msg: `${nameHTML(a)}: <b>${esc(shooter.name)}</b> laukoo! Valitse halutessasi <b>Potku +n</b> -kortti.`,
     cardPred: c => c.type === 'shot', buttons: [{ label: 'Potkaise!', value: 'go', primary: true }],
     info: sel => { const b = sel.card ? sel.card.v : 0; return `Maali, kun potku ${shooter.shot + b}+D10 > torjunta ${gk.save}+D10. maali <mark>${Math.round(pGoal(sel.card) * 100)} %</mark>`; },
@@ -497,6 +489,7 @@ async function shoot(a, shooter) {
   let bA = 0; if (ca.card) { await useCard(a, ca.card); bA = ca.card.v; duelCard(shooter, ca.card); }
   const pSave = c => 1 - pGE(shooter.shot + bA, gk.save + (c && c.type === 'save' ? c.v : 0), true);
   const cd = await decide(d, {
+    cardOn: gk,
     msg: `${nameHTML(d)}: ${esc(gk.name)} yrittää torjua! Valitse halutessasi <b>Torjunta +n</b> -kortti.`,
     cardPred: c => c.type === 'save', buttons: [{ label: 'Torju!', value: 'go', primary: true }],
     info: sel => { const b = sel.card ? sel.card.v : 0; return `Torjut, kun torjunta ${gk.save + b}+D10 ≥ potku ${shooter.shot + bA}+D10. torjunta <mark>${Math.round(pSave(sel.card) * 100)} %</mark>`; },
@@ -527,7 +520,7 @@ async function scramble(ctx, r, c) {
   const { p, q } = ctx;
   log(`Irtopallo ruudussa ${COLS[c]}${r} – kamppailu!`, 'hi');
   S.ball = null; sync(); const bl = $('#ball'); bl.classList.remove('off'); bl.style.left = `${(8 - r + .5) / 8 * 100}%`; bl.style.top = `${(c + .5) / 6 * 100}%`;
-  const nearest = pool => pool.reduce((b, x) => (!b || distance(x, { r, c }) < distance(b, { r, c })) ? x : b, null);
+  const nearest = pool => pool.filter(x => x.r != null).reduce((b, x) => (!b || distance(x, { r, c }) < distance(b, { r, c })) ? x : b, null);
   for (let guard = 0; guard < 30; guard++) {
     const aP = nearest(ctx.parts), dP = nearest(T(q).pieces.filter(x => x.pos !== 'GK'));
     const va = await roll(p, 10, 'Kamppailu pallosta', { minor: true }), vd = await roll(q, 10, 'Kamppailu pallosta', { minor: true });
@@ -634,15 +627,16 @@ async function cornerKick(ctx) {
   // 2) muut pelaajat pois kentältä ja uudelleensijoitus maalinteko-ruutuihin
   const rows = p === 0 ? [1, 2] : [7, 8], squares = [];
   for (const r of rows) for (let c = 1; c <= 4; c++) squares.push({ r, c });
-  const attackers = ctx.parts.filter(x => x !== taker), defenders = shuffle(T(q).pieces.filter(x => x.pos !== 'GK'));
+  // kussakin ruudussa saa olla enintään yksi pelaaja per joukkue → enintään 8 puolustajaa ja 8 hyökkääjää (muut pysyvät pois kentältä)
+  let attackers = shuffle(ctx.parts.filter(x => x !== taker)), defenders = shuffle(T(q).pieces.filter(x => x.pos !== 'GK'));
   for (const t of S.teams) for (const pc of t.pieces) if (pc.pos !== 'GK' && pc !== taker) { pc.r = null; pc.c = null; }
+  const extra = attackers.slice(squares.length); attackers = attackers.slice(0, squares.length); defenders = defenders.slice(0, squares.length);
+  ctx.parts = ctx.parts.filter(x => !extra.includes(x)); extra.forEach(x => { x.inAtt = false; x.line = -1; });
   sync(); await sleep(400);
-  // puolustajat ensin: jokaiseen ruutuun vähintään yksi
-  const sq = shuffle(squares);
-  defenders.forEach((d, i) => { const t = i < sq.length ? sq[i] : squares[Math.floor(Math.random() * squares.length)]; d.r = t.r; d.c = t.c; });
+  const sqD = shuffle(squares), sqA = shuffle(squares);
+  defenders.forEach((d, i) => { d.r = sqD[i].r; d.c = sqD[i].c; });
   sync(); await sleep(700);
-  // sitten kaikki hyökkääjät satunnaisiin ruutuihin
-  attackers.forEach(x => { const t = squares[Math.floor(Math.random() * squares.length)]; x.r = t.r; x.c = t.c; });
+  attackers.forEach((x, i) => { x.r = sqA[i].r; x.c = sqA[i].c; });
   sync(); await sleep(700);
   log('Kulmapotku: pelaajat sijoitettu maalialueelle.', 'hi');
   // 3) kulmapotkun vastaanottaja
@@ -673,6 +667,19 @@ async function cornerKick(ctx) {
   return 'end';
 }
 // vastahyökkäys (8.6)
+// onnistunut varautuminen: kaksi hyökkäyksessä ollutta pelaajaa (ensisijaisesti puolustajat) palaa puolustamaan satunnaisiin ruutuihin vastahyökkäyksen reitille
+async function returnDefenders(ctx, striker) {
+  const { p, q } = ctx, dir = q === 0 ? -1 : 1, goalRow = ATT_ROWS[q][2], rows = [];
+  for (let r = striker.r + dir; ; r += dir) { rows.push(r); if (r === goalRow || rows.length > 8) break; }
+  const cands = ctx.parts.filter(x => x.pos !== 'GK').sort((a, b) => (b.pos === 'DEF') - (a.pos === 'DEF') || b.ds - a.ds).slice(0, 2);
+  const taken = new Set(T(p).pieces.filter(x => x.pos !== 'GK' && !x.inAtt && x.r != null).map(x => x.r + ',' + x.c));
+  for (const x of cands) {
+    let sq, tries = 0;
+    do { sq = { r: rows[Math.floor(Math.random() * rows.length)], c: Math.floor(Math.random() * 6) }; tries++; } while (taken.has(sq.r + ',' + sq.c) && tries < 80);
+    taken.add(sq.r + ',' + sq.c); x.r = sq.r; x.c = sq.c; x.inAtt = false; x.line = -1;
+  }
+  sync(); await sleep(900); return cands;
+}
 async function counterAttack(ctx, holder) {
   const { p, q } = ctx, tm = T(q), co = tm.coach;
   const fwds = tm.pieces.filter(x => x.pos === 'FWD');
@@ -722,10 +729,10 @@ async function counterAttack(ctx, holder) {
   let defBonus = 0;
   blinkVH(p, true);
   const pc = await decide(p, {
-    msg: `${nameHTML(p)}: vastahyökkäykseen varautuminen – heitä <mark class="need">${T(p).coach.counter} tai alle</mark> (myös täsmälleen ${T(p).coach.counter} käy; valmentajan VH-arvo ${T(p).coach.counter}) tai pelaa Counter Attack -kortti saadaksesi puolustajillesi +2.`,
+    msg: `${nameHTML(p)}: vastahyökkäykseen varautuminen – heitä <mark class="need">${T(p).coach.counter} tai alle</mark> (myös täsmälleen ${T(p).coach.counter} käy; valmentajan VH-arvo ${T(p).coach.counter}) tai pelaa Counter Attack -kortti saadaksesi kaksi puolustajaa takaisin puolustamaan satunnaisiin paikkoihin.`,
     cardPred: c => c.type === 'counter', buttons: [{ label: 'Tarkista', value: 'go', primary: true }],
-    info: sel => sel.card ? 'Counter Attack -kortti: puolustajasi ehtivät takaisin varmasti (+2).' : `Ilman korttia onnistumisen todennäköisyys on ${T(p).coach.counter * 10} %.`,
-    suggest: sel => sel.card || !hasCard(p, 'counter') || T(p).coach.counter >= 10 ? null : { card: hasCard(p, 'counter'), text: `Suositus: käytä <b>Counter Attack</b> -kortti, niin puolustajasi ehtivät takaisin varmasti (${T(p).coach.counter * 10} % → <mark>100 %</mark>).` },
+    info: sel => sel.card ? 'Counter Attack -kortti: kaksi pelaajaa ehtii takaisin puolustamaan varmasti.' : `Ilman korttia onnistumisen todennäköisyys on ${T(p).coach.counter * 10} %.`,
+    suggest: sel => sel.card || !hasCard(p, 'counter') || T(p).coach.counter >= 10 ? null : { card: hasCard(p, 'counter'), text: `Suositus: käytä <b>Counter Attack</b> -kortti, niin kaksi pelaajaa ehtii takaisin puolustamaan varmasti (${T(p).coach.counter * 10} % → <mark>100 %</mark>).` },
     prob: () => 1,
     ai: () => ({ btn: 'go', card: hasCard(p, 'counter') }),
   });
@@ -734,8 +741,12 @@ async function counterAttack(ctx, holder) {
     if (v <= T(p).coach.counter) defBonus = 2;
   }
   blinkVH(p, false);
-  if (defBonus) log(`${esc(T(p).name)} ehtii takaisin: puolustajille +2.`);
   S.counterRan = true;
+  if (defBonus) {
+    const back = await returnDefenders(ctx, striker);
+    log(`${esc(T(p).name)} ehtii takaisin: ${back.map(x => esc(x.name)).join(' ja ')} palaavat puolustamaan.`, 'hi');
+  }
+  defBonus = 0;
   // juoksu
   S.ball = striker; const dir = q === 0 ? -1 : 1, goalRow = ATT_ROWS[q][2];
   while (striker.r !== goalRow) {
@@ -757,13 +768,23 @@ function aiAttack(ctx, canShoot, tgts) {
   const mvs = moveOptions(ctx).filter(o => !o.disabled);
   // etäisyys maalinteko-alueelle (0 = alueella)
   const zd = (r, c) => (p === 0 ? Math.max(0, r - 2) : Math.max(0, 7 - r)) + (c < 1 ? 1 - c : c > 4 ? c - 4 : 0);
-  if (!ctx.parts.some(x => isShotSq(p, x.r, x.c))) {
+  const fwd = o => p === 0 ? o.nr < h.r : o.nr > h.r;
+  // maalinteko-alueella oleva pelaaja ei auta, jos hänelle ei voi syöttää (esim. paitsio) – silloin pallo kuljetetaan alueelle itse
+  const reachable = (tgts || ctx.parts.filter(x => x !== h)).some(x => isShotSq(p, x.r, x.c));
+  // Move-kortti: siirrä pallota vailla oleva pelaaja alueelle, jos kukaan ei ole siellä
+  if (!reachable && hasCard(p, 'move')) {
+    for (const x of ctx.parts.filter(y => y !== h && !isShotSq(p, y.r, y.c))) {
+      const spot = neighborCells(p, x).find(o => !o.disabled && !o.opp && isShotSq(p, o.nr, o.nc));
+      if (spot) return { btn: 'movecard', target: x, cell: { r: spot.nr, c: spot.nc } };
+    }
+  }
+  if (!reachable) {
     // kenelläkään ei ole paikkaa maalinteko-alueella: AI etenee aina alueelle mieluummin kuin syöttää alueen ulkopuolelle
-    const cur = zd(h.r, h.c), cand = mvs.filter(o => zd(o.nr, o.nc) < cur).sort((a, b) => zd(a.nr, a.nc) - zd(b.nr, b.nc) || (a.k === 'f' ? -1 : 1));
-    if (cand.length) return { btn: 'mv:' + cand[0].k };
+    const cur = zd(h.r, h.c), cand = mvs.filter(o => zd(o.nr, o.nc) < cur).sort((a, b) => zd(a.nr, a.nc) - zd(b.nr, b.nc) || (fwd(a) ? -1 : 1) - (fwd(b) ? -1 : 1) || (a.opp ? 1 : 0) - (b.opp ? 1 : 0));
+    if (cand.length) return { btn: 'mv', cell: { r: cand[0].nr, c: cand[0].nc } };
   }
   const adv = mvs.find(o => !o.opp && isShotSq(p, o.nr, o.nc));
-  if (adv && Math.random() < 0.6) return { btn: 'mv:' + adv.k };
+  if (adv && Math.random() < 0.6) return { btn: 'mv', cell: { r: adv.nr, c: adv.nc } };
   let best = null, bv = -1;
   for (const t of (tgts || ctx.parts.filter(x => x !== h))) {
     const need = h.pass - distance(h, t), ps = clamp(need, 0, 10) / 10, dp = defAt(q, t.r, t.c);
@@ -784,15 +805,21 @@ function isOffside(ctx, t) {
   return t.r > Math.max(...defs.map(x => x.r)) && t.r > h.r;
 }
 // pallonhaltija etenee viereiseen ruutuun (tyhjä tai vastustajan pelaaja → pallonriisto)
+function squareOccupants(r, c, except) { return S.teams.flatMap(t => t.pieces).filter(x => x.pos !== 'GK' && x.r === r && x.c === c && x !== except); }
+// viereiset ruudut (myös vinot): ei ruutua, jossa on oma pelaaja tai kaksi pelaajaa
+function neighborCells(p, pc) {
+  const out = [];
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    if (!dr && !dc) continue;
+    const nr = pc.r + dr, nc = pc.c + dc; if (nr < 1 || nr > 8 || nc < 0 || nc > 5) continue;
+    const occ = squareOccupants(nr, nc, pc), mate = occ.some(x => x.team === p), opp = occ.find(x => x.team !== p) || null;
+    out.push({ nr, nc, dr, dc, opp, disabled: mate || occ.length >= 2 });
+  }
+  return out;
+}
 function moveOptions(ctx) {
-  const { p } = ctx, h = ctx.ball, dir = p === 0 ? 1 : -1; // vasen joukkue hyökkää oikealle (rivi pienenee), oikea vasemmalle
-  const fr = p === 0 ? -1 : 1;
-  const opts = [['f', 'Etene eteen', fr, 0], ['u', 'Etene ylös', 0, -1], ['d', 'Etene alas', 0, 1]];
-  return opts.map(([k, label, dr, dc]) => {
-    const nr = h.r + dr, nc = h.c + dc, inside = nr >= 1 && nr <= 8 && nc >= 0 && nc <= 5;
-    const mate = ctx.parts.some(x => x !== h && x.r === nr && x.c === nc), opp = inside ? defAt(ctx.q, nr, nc) : null;
-    return { k, label: label + (opp ? ` (vastustaja ${opp.name})` : ''), dr, dc, nr, nc, opp, disabled: !inside || mate || ctx.movedWith === h };
-  });
+  const h = ctx.ball;
+  return neighborCells(ctx.p, h).map(o => ({ ...o, disabled: o.disabled || ctx.movedWith === h }));
 }
 async function moveBall(ctx, o) {
   const h = ctx.ball; ctx.moves++; ctx.movedWith = h;
@@ -801,6 +828,23 @@ async function moveBall(ctx, o) {
   if (o.opp) { const keep = await tackle(ctx.p, h, o.opp); if (!keep) { await turnover(ctx, o.opp); return 'lost'; } }
   return 'ok';
 }
+// Move-kortti: siirtää pallottoman pelaajan yhden ruudun mihin tahansa viereiseen ruutuun
+async function playMoveCard(ctx, preTarget, preCell) {
+  const { p } = ctx, card = hasCard(p, 'move'); if (!card) return;
+  let pc = preTarget, cell = preCell;
+  if (!pc) {
+    const free = ctx.parts.filter(x => x !== ctx.ball && neighborCells(p, x).some(o => !o.disabled));
+    const d1 = await decide(p, { msg: `${nameHTML(p)}: Move – valitse pelaaja, jonka siirrät yhden ruudun.`, targets: free, buttons: [{ label: 'Valitse pelaaja', value: 'ok', needsTarget: true, primary: true }, { label: 'Peruuta', value: 'cancel' }], info: () => '' });
+    if (d1.btn !== 'ok' || !d1.target) return; pc = d1.target;
+    const cells = neighborCells(p, pc);
+    S.selected = pc; sync();
+    const d2 = await decide(p, { msg: `${nameHTML(p)}: Move – valitse ruutu, johon ${esc(pc.name)} siirtyy.`, cells, buttons: [{ label: 'Siirrä', value: 'ok', needsCell: true, primary: true }, { label: 'Peruuta', value: 'cancel' }], info: () => '' });
+    if (d2.btn !== 'ok' || !d2.cell) return; cell = d2.cell;
+  }
+  await useCard(p, card);
+  log(`${esc(pc.name)} siirtyy Move-kortilla ruutuun.`, 'hi');
+  pc.r = cell.r; pc.c = cell.c; sync(); await sleep(700);
+}
 async function attackLoop(ctx) {
   const { p, q } = ctx;
   for (let guard = 0; guard < 40; guard++) {
@@ -808,19 +852,20 @@ async function attackLoop(ctx) {
     const canShoot = isShotSq(p, h.r, h.c), offs = ctx.parts.filter(x => x !== h && isOffside(ctx, x)), targets = ctx.parts.filter(x => x !== h && !offs.includes(x)), mv = moveOptions(ctx);
     S.offsideSet = new Set(offs); sync();
     const d = await decide(p, {
-      msg: `${nameHTML(p)}: pallo pelaajalla <b>${esc(h.name)}</b>. ${ctx.movedWith === h ? 'Olet jo edennyt – syötä tai laukaise.' : canShoot ? 'Olet maalinteko­ruudussa – laukaise tai syötä.' : 'Valitse syöttökohde kentältä (klikkaa pelaajaa) ja halutessasi <b>Syöttö +n</b> -kortti, tai etene itse viereiseen ruutuun (vain kerran – sen jälkeen on syötettävä tai laukaistava).'}`,
-      targets, cardPred: c => c.type === 'pass',
-      buttons: [{ label: 'Syötä', value: 'pass', needsTarget: true, primary: !canShoot }, ...(canShoot ? [{ label: 'Laukaise!', value: 'shoot', primary: true }] : []), ...mv.map(o => ({ label: o.label, value: 'mv:' + o.k, disabled: o.disabled })), { label: 'Päätä hyökkäys', value: 'stop' }],
+      msg: `${nameHTML(p)}: pallo pelaajalla <b>${esc(h.name)}</b>. ${ctx.movedWith === h ? 'Olet jo edennyt – syötä tai laukaise.' : canShoot ? 'Olet maalinteko­ruudussa – laukaise tai syötä.' : 'Valitse syöttökohde kentältä (klikkaa pelaajaa) ja halutessasi <b>Syöttö +n</b> -kortti, tai etene itse viereiseen ruutuun (myös vinoon, vain kerran – sen jälkeen on syötettävä tai laukaistava).'}`,
+      targets, cells: mv, cardOn: h, cardPred: c => c.type === 'pass',
+      buttons: [{ label: 'Syötä', value: 'pass', needsTarget: true, primary: !canShoot }, ...(canShoot ? [{ label: 'Laukaise!', value: 'shoot', primary: true }] : []), { label: 'Etene valittuun ruutuun', value: 'mv', needsCell: true, disabled: !mv.some(o => !o.disabled) }, ...(hasCard(p, 'move') ? [{ label: 'Pelaa Move-kortti', value: 'movecard' }] : []), { label: 'Päätä hyökkäys', value: 'stop' }],
       info: () => '', ai: () => aiAttack(ctx, canShoot, targets),
       prob: (c, sel) => sel.target ? clamp(h.pass - distance(h, sel.target) + c.v, 0, 10) / 10 : null,
       suggest: sel => sel.target ? recommend(p, ['pass'], c => clamp(h.pass - distance(h, sel.target) + (c ? c.v : 0), 0, 10) / 10, sel) : null,
       preview: sel => sel.target ? showDuel(h, sel.target, `Syöttö <mark>${h.pass}</mark>`, `${distance(h, sel.target)} ${distance(h, sel.target) === 1 ? 'ruutu' : 'ruutua'}`, { arrow: true, small: true }) : hideDuel(),
     });
     if (d.btn === 'stop') { log('Hyökkäys päätetään.'); S.endNote = 'Hyökkäys päätettiin.'; return; }
-    if (String(d.btn).startsWith('mv:')) {
-      const o = mv.find(x => 'mv:' + x.k === d.btn);
-      if ((await moveBall(ctx, o)) !== 'ok') return; continue;
+    if (d.btn === 'mv') {
+      const o = mv.find(x => d.cell && x.nr === d.cell.r && x.nc === d.cell.c && !x.disabled);
+      if (o && (await moveBall(ctx, o)) !== 'ok') return; continue;
     }
+    if (d.btn === 'movecard') { await playMoveCard(ctx, d.target, d.cell); continue; }
     if (d.btn === 'shoot') {
       if ((await shoot(p, h)) === 'goal') return;
       if ((await afterSave(ctx)) === 'end') return; continue;
@@ -971,6 +1016,7 @@ async function penaltyKick(a, k) {
   showDuel(k, gk, `Potkutaito <mark>${k.shot}</mark>`, `Torjuntataito <mark>${gk.save}</mark>`);
   const pGoal = (c, bD = 0) => pGE(k.shot + (c && c.type === 'shot' ? c.v : 0), gk.save + bD, true);
   const ca = await decide(a, {
+    cardOn: k,
     msg: `${nameHTML(a)}: rangaistuspotku – <b>${esc(k.name)}</b> (potku ${k.shot}) vs ${esc(gk.name)}. Valitse halutessasi <b>Potku +n</b> -kortti.`,
     cardPred: c => c.type === 'shot', buttons: [{ label: 'Potkaise!', value: 'go', primary: true }],
     info: sel => `Maali ${Math.round(pGoal(sel.card) * 100)} %`, prob: c => pGoal(c), suggest: sel => recommend(a, ['shot'], c => pGoal(c), sel),
@@ -979,6 +1025,7 @@ async function penaltyKick(a, k) {
   let bA = 0; if (ca.card) { await useCard(a, ca.card); bA = ca.card.v; duelCard(k, ca.card); }
   const pSave = c => 1 - pGE(k.shot + bA, gk.save + (c && c.type === 'save' ? c.v : 0), true);
   const cd = await decide(d, {
+    cardOn: gk,
     msg: `${nameHTML(d)}: ${esc(gk.name)} torjuu rangaistuspotkua. Valitse halutessasi <b>Torjunta +n</b> -kortti.`,
     cardPred: c => c.type === 'save', buttons: [{ label: 'Torju!', value: 'go', primary: true }],
     info: sel => `Torjunta ${Math.round(pSave(sel.card) * 100)} %`, prob: c => pSave(c), suggest: sel => recommend(d, ['save'], pSave, sel),
@@ -1183,7 +1230,7 @@ function showRules(back) {
   <h3>7. Pallolla toimiminen</h3>
   <p>Pallonhaltija voi tehdä yhden seuraavista:</p>
   <ol><li><b>Syöttää</b> toiselle hyökkääjälle (kohta 8).</li>
-  <li><b>Edetä</b> viereiseen ruutuun (ylös, alas tai eteenpäin). Ruudussa saa olla vastustaja, jolloin käydään pallonriisto. Jokainen pallonhaltija saa edetä vain kerran, minkä jälkeen on syötettävä tai laukaistava.</li>
+  <li><b>Edetä</b> mihin tahansa viereiseen ruutuun (myös vinoon ja kulmiin). Ruudussa ei saa olla omaa pelaajaa eikä kahta pelaajaa. Jos ruudussa on yksi vastustaja, käydään pallonriisto. Jokainen pallonhaltija saa edetä vain kerran, minkä jälkeen on syötettävä tai laukaistava.</li>
   <li><b>Laukoa</b>, jos seisoo maalinteko-alueella (kohta 10).</li>
   <li><b>Päättää hyökkäyksen.</b></li></ol>
 
@@ -1207,19 +1254,20 @@ function showRules(back) {
   <li><b>Hyökkäys +n</b> (riisto), <b>Puolustus +n</b> (riisto), <b>Syöttö +n</b>, <b>Potku +n</b> ja <b>Torjunta +n</b> lisäävät vastaavaa taitoa kortin arvon verran.</li>
   <li><b>Skill Pass</b> ja <b>Steal the Ball</b>: katso kohta 8.</li>
   <li><b>Counter Attack</b> käynnistää vastahyökkäyksen ilman syötön selvittämistä ja ilman tarkistusta (kohta 12). Sillä voi myös varautua vastustajan vastahyökkäykseen.</li>
-  <li><b>Extra Throw</b> antaa heittää oman heittosi uudelleen.</li></ol>
+  <li><b>Extra Throw</b> antaa heittää oman heittosi uudelleen.</li>
+  <li><b>Move</b> siirtää yhden pallottoman oman hyökkääjän yhden ruudun mihin tahansa viereiseen ruutuun (myös vinoon). Kohderuudussa ei saa olla omaa pelaajaa eikä kahta pelaajaa. Kortti pelataan omalla vuorollasi pallonhaltijan valinnan sijaan, eikä se kuluta toimintoa.</li></ol>
 
   <h3>12. Vastahyökkäys</h3>
   <ol><li>Kun puolustaja voittaa pallon hyökkäyksen aikana, hän voi aloittaa vastahyökkäyksen. Jos pallo ei ole hyökkääjällä, se syötetään ensin kärkipelaajalle normaalilla syöttöheitolla.</li>
   <li>Vastahyökkäys alkaa, jos D10 on enintään valmentajan <b>VH</b>-arvo. Counter Attack -kortti korvaa sekä syöttöheiton että tarkistuksen.</li>
-  <li>Hyökännyt joukkue voi varautua heittämällä D10 ≤ oman VH-arvonsa (tai pelaamalla Counter Attack -kortin): onnistuessa sen puolustajat saavat riistoihin +2.</li>
+  <li>Hyökännyt joukkue voi varautua heittämällä D10 ≤ oman VH-arvonsa (tai pelaamalla Counter Attack -kortin). Onnistuessa kaksi sen hyökkäyksessä ollutta pelaajaa (ensisijaisesti puolustajat) palaa puolustamaan: heidän paikkansa arvotaan vastahyökkäyksen reitille.</li>
   <li>Kärkipelaaja etenee rivi kerrallaan satunnaiseen sarakkeeseen. Jos ruudussa on puolustaja (joka ei ollut mukana hyökkäyksessä), käydään pallonriisto. Perillä kärki laukoo.</li>
   <li>Vastahyökkäys ei kuluta hyökkäysvuoroa.</li></ol>
 
   <h3>13. Kulmapotku</h3>
   <ol><li>Kulmapotku syntyy, kun maalivahdin torjunnan jälkeinen D10 on hänen Kulma-arvonsa. Kulma on satunnaisesti toisessa maalin kulmassa, ja se korostetaan kentällä.</li>
   <li>Hyökkääjä valitsee kulmapotkun antajan, joka siirtyy pallon kanssa kulmaruutuun.</li>
-  <li>Muut pelaajat poistetaan kentältä ja sijoitetaan maalinteko-alueelle: puolustajat ensin niin, että jokaisessa ruudussa on vähintään yksi, sitten kaikki hyökkääjät satunnaisiin ruutuihin.</li>
+  <li>Muut pelaajat poistetaan kentältä ja sijoitetaan maalinteko-alueen kahdeksaan ruutuun satunnaisesti: puolustajat ensin, sitten hyökkääjät. Kussakin ruudussa on enintään yksi pelaaja per joukkue, joten alueelle mahtuu enintään 8 puolustajaa ja 8 hyökkääjää.</li>
   <li>Antaja valitsee vastaanottajan ja syöttää normaalisti. Koska ruudussa on puolustaja, onnistuneeseen syöttöön seuraa pallonriisto. Kulma epäonnistuessaan päättyy puolustajan hyväksi.</li></ol>
 
   <h3>14. Hyökkäyksen päättyminen</h3>

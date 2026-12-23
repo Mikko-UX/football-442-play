@@ -75,12 +75,12 @@ const TACTICS = [
   ['009', 'pass', 2], ['010', 'pass', 3], ['011', 'pass', 5],
   ['012', 'save', 2], ['013', 'save', 3], ['014', 'save', 4], ['015', 'save', 5],
   ['016', 'shot', 2], ['017', 'shot', 3], ['018', 'shot', 4], ['019', 'shot', 5],
-  ['021', 'skill', 0], ['022', 'steal', 0], ['023', 'counter', 0], ['024', 'extra', 0],
+  ['021', 'skill', 0], ['022', 'steal', 0], ['023', 'counter', 0], ['024', 'extra', 0], ['move1', 'move', 0], ['move2', 'move', 0],
 ].map(([id, type, v]) => ({
-  id, type, v, img: `assets/tactics/${id}.png`,
+  id, type, v, img: `assets/tactics/${type === 'move' ? 'move' : id}.png`,
   label: ({
     attack: `Hyökkäys +${v}`, defense: `Puolustus +${v}`, pass: `Syöttö +${v}`, save: `Torjunta +${v}`, shot: `Potku +${v}`,
-    counter: 'Vastahyökkäys', skill: 'Skill Pass', steal: 'Steal the Ball', extra: 'Extra Throw',
+    counter: 'Vastahyökkäys', skill: 'Skill Pass', steal: 'Steal the Ball', extra: 'Extra Throw', move: 'Move',
   })[type],
 }));
 
