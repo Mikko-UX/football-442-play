@@ -10,7 +10,7 @@ const $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const rnd = n => 1 + Math.floor(Math.random() * n);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const S = { vsVals: [null, null], colors: ['royal', 'red'], speed: 1, autoRolls: false, hideAI: false, teams: [], score: [0, 0], half: 1, left: [0, 0], turn: 0, starter: 0, ball: null, deck: [], selectable: new Set(), selected: null, mode: 'ai' };
+const S = { goals: [], lastPass: null, vsVals: [null, null], colors: ['royal', 'red'], speed: 1, autoRolls: false, hideAI: false, teams: [], score: [0, 0], half: 1, left: [0, 0], turn: 0, starter: 0, ball: null, deck: [], selectable: new Set(), selected: null, mode: 'ai' };
 const sleep = ms => new Promise(r => setTimeout(r, ms / S.speed));
 const COLS = 'ABCDEF';
 const sqName = pc => `${COLS[Math.round(pc.c - 0.01)] || 'C'}${pc.r}`;
@@ -520,7 +520,7 @@ async function shoot(a, shooter) {
   if (kick > save) {
     // pallo lentää verkkoon maalivahdin ohi
     S.ballOverride = { x: goalX, y: 50 + (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 8), ox: deep, oy: 0, r: 1 }; sync(); await sleep(800);
-    S.score[a]++; renderAll(); sfx.goal(); S.endNote = `Maali! ${esc(shooter.name)} (${esc(T(a).name)}), tilanne ${S.score[0]}–${S.score[1]}.`; log(`MAALI! ${esc(shooter.name)} (${esc(T(a).name)}) – ${S.score[0]}–${S.score[1]}`, 'goal');
+    S.score[a]++; { const lp = S.lastPass; S.goals.push({ team: a, scorer: shooter, assist: lp && lp.to === shooter && lp.from !== shooter && lp.from.team === a ? lp.from : null }); S.lastPass = null; } renderAll(); sfx.goal(); S.endNote = `Maali! ${esc(shooter.name)} (${esc(T(a).name)}), tilanne ${S.score[0]}–${S.score[1]}.`; log(`MAALI! ${esc(shooter.name)} (${esc(T(a).name)}) – ${S.score[0]}–${S.score[1]}`, 'goal');
     await banner('MAALI!', `${esc(shooter.name)} · ${S.score[0]} – ${S.score[1]}`, 2200); return 'goal';
   }
   // pallo lentää maalivahdin käsiin
@@ -583,7 +583,7 @@ async function passBall(ctx, from, to, card) {
   highlight([]); hideDuel();
   const dpc = defAt(q, to.r, to.c);
   if (v <= need && need > 0) {
-    log('Syöttö onnistuu.'); sfx.success();
+    log('Syöttö onnistuu.'); sfx.success(); S.lastPass = { from, to };
     // pallo liikkuu hitaasti syötön kohteeseen ennen mahdollista pallonriistoa
     ctx.ball = to; S.ball = to; sync(); await sleep(1300);
     if (dpc) {
@@ -677,7 +677,7 @@ async function cornerKick(ctx) {
   const dpcs = defsAt(q, rec.r, rec.c).sort((a, b) => b.ds - a.ds), dpc = dpcs[0] || null;
   if (v <= need && need > 0) {
     if (dpc) { const keep = await tackle(p, rec, dpc); if (!keep) { restoreOthers(ctx); await turnover(ctx, dpc); return 'end'; } }
-    ctx.ball = rec; return 'continue';
+    S.lastPass = { from: taker, to: rec }; ctx.ball = rec; return 'continue';
   }
   log('Kulmapotku epäonnistuu.'); restoreOthers(ctx);
   if (dpc) { log(`${esc(dpc.name)} puhdistaa pallon.`, 'hi'); await turnover(ctx, dpc); }
@@ -743,6 +743,7 @@ async function counterAttack(ctx, holder) {
   }
   blinkVH(q, false);
   log(`${esc(striker.name)} lähtee vastahyökkäykseen!`, 'hi');
+  S.lastPass = holder !== striker ? { from: holder, to: striker } : null;
   // puolustajan vastatarkistus
   let defBonus = 0;
   blinkVH(p, true);
@@ -898,7 +899,7 @@ async function attackLoop(ctx) {
   }
 }
 async function runAttack(p, lu) {
-  const ctx = { p, q: 1 - p, parts: [], ball: null, moves: 0 }; S.endNote = '';
+  const ctx = { p, q: 1 - p, parts: [], ball: null, moves: 0 }; S.endNote = ''; S.lastPass = null;
   S.phase = 'attack'; updD6();
   log(`${esc(T(p).name)} hyökkää: ${lu.lines.map(l => l.length).join('/')} pelaajaa`, 'hi');
   for (let l = 0; l < 4; l++) for (const pc of lu.lines[l] || []) {
@@ -1149,8 +1150,9 @@ async function finish(preset, only) {
   const crest = w >= 0 ? crestSVG(w, 150) : crestSVG(0, 100) + crestSVG(1, 100);
   const list = a => a.length ? a.map(esc).join(', ') : '–';
   const penHtml = pen ? `<div class="penres"><h3>Rangaistuspotkukilpailu ${sc[0]}–${sc[1]}</h3>${[0, 1].map(t => `<p><b>${esc(T(t).name)}</b><br>Maalintekijät: ${list(pen.goals[t])}<br>Missanneet: ${list(pen.misses[t])}</p>`).join('')}</div>` : '';
+  const goalHtml = !only && S.goals.length ? `<div class="goalres"><h3>Maalit</h3>${[0, 1].map(t => { const gs = S.goals.filter(x => x.team === t); return `<p><b>${esc(T(t).name)}</b><br>${gs.length ? gs.map(x => `⚽ ${esc(x.scorer.name)}${x.assist ? ` <span class="ast">(syöttö ${esc(x.assist.name)})</span>` : ''}`).join('<br>') : '–'}</p>`; }).join('')}</div>` : '';
   const m = openModal(`<div class="crestwrap">${crest}</div><h1>${w < 0 ? 'Tasapeli!' : esc(T(w).name) + ' voittaa!'}</h1>
-    ${only ? '' : `<h2>${esc(T(0).name)} ${S.score[0]} – ${S.score[1]} ${esc(T(1).name)}</h2>`}${penHtml}
+    ${only ? '' : `<h2>${esc(T(0).name)} ${S.score[0]} – ${S.score[1]} ${esc(T(1).name)}</h2>`}${goalHtml}${penHtml}
     <p>Kiitos pelistä!</p><div class="row"><button class="bigbtn" id="again">Pelaa uudelleen</button></div>`);
   await new Promise(r => $('#again', m).onclick = r); closeModal();
 }
@@ -1368,7 +1370,7 @@ async function firstAttacker() {
 async function runMatch(cfg) {
   S.colors = cfg.colors;
   S.colors.forEach((id, t) => { const c = colorById(id), r = document.documentElement.style; r.setProperty('--t' + t, c.hex); r.setProperty('--t' + t + 'i', c.ink); r.setProperty('--t' + t + 'u', c.ui); });
-  Object.assign(S, { lastLineup: [null, null], score: [0, 0], half: 1, left: [0, 0], turn: 0, ball: null, selectable: new Set(), selected: null, mode: cfg.mode, started: false });
+  Object.assign(S, { lastLineup: [null, null], score: [0, 0], goals: [], lastPass: null, half: 1, left: [0, 0], turn: 0, ball: null, selectable: new Set(), selected: null, mode: cfg.mode, started: false });
   let cs = shuffle(COACHES);
   if (cfg.sameCoach) { const tier = [[0, 1], [2, 3], [4, 5]][Math.floor(Math.random() * 3)]; cs = shuffle([COACHES[tier[0]], COACHES[tier[1]]]); }
   // seuralla voi olla kiinteä valmentaja (esim. FC Grani 03: Lefa = Guardiolan arvot)
