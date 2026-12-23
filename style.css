@@ -475,5 +475,4 @@ mark.need{outline:2px solid #fff;animation:pulse 1.2s infinite}
 #cardprev:not(:empty){transition:transform .15s}
 #cardprev:not(:empty):hover{transform:scale(1.02)}
 
-.coachbox{pointer-events:auto;cursor:pointer}
-.coachbox:hover{filter:brightness(1.06)}
+.coachbox{pointer-events:auto}

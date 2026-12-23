@@ -227,16 +227,12 @@ function aiCard(t, types, probFn) {
 // ------------------------------------------------------------------ panels (joukkueet, kädet, rosterit)
 function tipAttrs(img, txt, price, pc) { return `data-tipimg="${img}" data-tiptxt="${esc(txt)}"${price ? ` data-tipprice="${esc(price)}"` : ''}${pc ? ` data-tipcc="${pc.cc}" data-tipname="${esc(pc.name)}"` : ''}`; }
 function blinkVH(t, on) { const e = $('#coach' + t + ' .vh'); if (e) e.classList.toggle('blink', on); }
-function showCoachCard(co) {
-  const m = openModal(`<div style="text-align:center"><h2 style="margin:0 0 10px">${esc(co.name)}</h2><img src="${co.img}" alt="${esc(co.name)}" style="max-height:70vh;max-width:100%;border-radius:10px"><div style="margin-top:12px"><button class="abtn primary" id="ccClose">Sulje</button></div></div>`);
-  $('#ccClose', m).onclick = closeModal;
-}
 function renderCoaches() {
   for (const t of [0, 1]) {
     const el = $('#coach' + t); if (!S.teams.length) { el.innerHTML = ''; continue; }
     const co = T(t).coach;
     el.innerHTML = `<b>${esc(co.name)}</b><span class="cm" title="Hyökkäysvuoroja puoliajalla">H <em>${co.attacks}</em></span><span class="cm" title="Taktiikkakortit">T <em>${co.tactics}</em></span><span class="cm vh" title="Vastahyökkäys: heitä tämä luku tai alle">VH <em>≤${co.counter}</em></span>`;
-    el.title = 'Avaa valmentajakortti'; el.onclick = () => showCoachCard(co);
+    el.removeAttribute('title'); el.dataset.tipimg = co.img; el.dataset.tiptxt = co.name; el.onclick = null;
   }
 }
 function renderPanels() {
