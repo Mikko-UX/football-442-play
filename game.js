@@ -1371,7 +1371,12 @@ async function runMatch(cfg) {
   Object.assign(S, { lastLineup: [null, null], score: [0, 0], half: 1, left: [0, 0], turn: 0, ball: null, selectable: new Set(), selected: null, mode: cfg.mode, started: false });
   let cs = shuffle(COACHES);
   if (cfg.sameCoach) { const tier = [[0, 1], [2, 3], [4, 5]][Math.floor(Math.random() * 3)]; cs = shuffle([COACHES[tier[0]], COACHES[tier[1]]]); }
-  const  gk = shuffle(GOALIES), df = shuffle(DEFENDERS), md = shuffle(MIDFIELDERS), fw = shuffle(FORWARDS);
+  // seuralla voi olla kiinteä valmentaja (esim. FC Grani 03: Lefa = Guardiolan arvot)
+  [0, 1].forEach(t => { const cl = findClub(cfg.names[t]); if (cl && cl.coach) { const base = COACHES.find(x => x.id === cl.coach[0]); if (cs[1 - t] && cs[1 - t].id === base.id) cs[1 - t] = shuffle(COACHES.filter(x => x.id !== base.id))[0]; cs[t] = { ...base, name: cl.coach[1] }; } });
+  const gk = shuffle(GOALIES);
+  // seuralla voi olla kiinteä maalivahtikortti (esim. FC Grani 03 = Neuerin arvot)
+  [0, 1].forEach(t => { const cl = findClub(cfg.names[t]); if (cl && cl.gkId) { const i = gk.findIndex(x => x.id === cl.gkId); if (i >= 0) { [gk[t], gk[i]] = [gk[i], gk[t]];} } });
+  const  df = shuffle(DEFENDERS), md = shuffle(MIDFIELDERS), fw = shuffle(FORWARDS);
   S.teams = [0, 1].map(t => {
     const mkp = d => ({ ...d, img: `assets/players/m/${d.id}.png`, cc: colorById(S.colors[t]).card, uid: `t${t}-${d.id}`, team: t, r: null, c: null, home: null, inAtt: false, line: -1, el: null });
     const pieces = [mkp(gk[t]), ...df.slice(t * 4, t * 4 + 4).map(mkp), ...md.slice(t * 4, t * 4 + 4).map(mkp), ...fw.slice(t * 2, t * 2 + 2).map(mkp)];

@@ -104,6 +104,7 @@ const LEAGUES = [
     ['KuPS', 'yellow', 'Kreidl|Heiskanen,Nuhu,Savolainen,Lötjönen|Voutilainen,Pennanen,Gasc,Kujasalo|Engvall,Moreno'],
     ['SJK', 'red', 'Paunio|Costantini,Pires,Väistö,Murilo|Yussif,Boström,Hänninen,Vesterbacka|Sousa,Streng'],
     ['TPS', 'white', 'Henriksson|Häggström,Turkki,Azongnitode,Sihvonen|Juvanteny,Könkkölä,Hradecky,Zaal|Harjanne,Ivanovic'],
+    ['FC Grani 03', 'green', 'Beni|Elis,Amos,Roni,Otso|Ade,Luca,Johan,Ströbö|Manu,Osku', '042', ['061', 'Lefa']],
     ['VPS', 'sky', 'Piispa|Mané,Simpson,Rönnberg,Okereke|Lima,Lindholm,Terrnava,Salomaa|Holmelund,Muzinga'],
   ] },
 ];
@@ -112,6 +113,6 @@ function parseSq(s) {
   const [g, d, m, f] = s.split('|'); return { GK: g.split(','), DEF: (d || '').split(','), MID: (m || '').split(','), FWD: (f || '').split(',') };
 }
 const ALL_CLUBS = {};
-LEAGUES.forEach(l => l.clubs.forEach(c => { ALL_CLUBS[c[0]] = { name: c[0], league: l.n, leagueId: l.id, col: c[1], sq: parseSq(c[2]) }; }));
+LEAGUES.forEach(l => l.clubs.forEach(c => { ALL_CLUBS[c[0]] = { name: c[0], league: l.n, leagueId: l.id, col: c[1], sq: parseSq(c[2]), gkId: c[3] || null, coach: c[4] || null }; }));
 const findClub = name => { const k = Object.keys(ALL_CLUBS).find(x => x.toLowerCase() === String(name).trim().toLowerCase()); return k ? ALL_CLUBS[k] : null; };
 const randomClub = () => { const ks = Object.keys(ALL_CLUBS); return ALL_CLUBS[ks[Math.floor(Math.random() * ks.length)]]; };
