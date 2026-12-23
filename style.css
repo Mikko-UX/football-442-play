@@ -389,9 +389,9 @@ mark.need{outline:2px solid #fff;animation:pulse 1.2s infinite}
 .nbar{position:absolute;left:22%;right:9.5%;top:9.6%;height:8.4%;background:#fff;display:flex;align-items:center;justify-content:center;font-family:Impact,'Arial Narrow Bold','Arial Black',sans-serif;font-weight:900;white-space:nowrap;overflow:hidden;line-height:1;pointer-events:none;letter-spacing:.01em}
 .nbar.crop{top:28.7%;height:25%}
 #duel .dc .cw{width:calc(var(--ch,150px) * .734)}
-#duel .dc .cw img{height:var(--ch,150px);width:100%}
-#duel{--ch:min(clamp(120px,24vh,260px),23cqw)}
-#duel.small{--ch:min(clamp(90px,15vh,170px),15cqw)}
+#duel .dc .cw img:not(.usedcard){height:var(--ch,150px);width:100%;display:block}
+#duel{--ch:clamp(120px,24vh,260px)}
+#duel.small{--ch:clamp(90px,15vh,170px)}
 .rcard.cardbox,.thumb.cardbox{background-size:100% auto;background-position:top}
 .tipcard.cardbox{border-radius:12px;overflow:hidden}
 .dslot .card.cardbox{inset:0}
@@ -457,3 +457,7 @@ mark.need{outline:2px solid #fff;animation:pulse 1.2s infinite}
 .startview .pick{display:flex;gap:8px;margin-bottom:8px}
 .startview select{flex:1;min-width:0;background:#fff;border:2px solid #ccd2d8;color:#111;border-radius:10px;padding:8px 10px;font-size:var(--fs-m)}
 .startview select:disabled{background:#f1f3f5;color:#999}
+
+/* pelattu taktiikkakortti pienenä pelaajakortin päällä (kulmassa) */
+#duel .dc .cw .usedcard{position:absolute;right:-8%;bottom:-3%;width:42%;height:auto;aspect-ratio:1;max-height:none;border-radius:8px;border:2px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,.7);object-fit:cover;z-index:3}
+#duel.small .dc .cw .usedcard{width:38%}
