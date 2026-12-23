@@ -844,15 +844,21 @@ async function moveBall(ctx, o) {
 async function playMoveCard(ctx, preTarget, preCell) {
   const { p } = ctx, card = hasCard(p, 'move'); if (!card) return;
   let pc = preTarget, cell = preCell;
+  const free = ctx.parts.filter(x => x !== ctx.ball && neighborCells(p, x).some(o => !o.disabled));
+  if (pc && !free.includes(pc)) pc = null;
   if (!pc) {
-    const free = ctx.parts.filter(x => x !== ctx.ball && neighborCells(p, x).some(o => !o.disabled));
+    cell = null;
     const d1 = await decide(p, { msg: `${nameHTML(p)}: Move – valitse pelaaja, jonka siirrät yhden ruudun.`, targets: free, buttons: [{ label: 'Valitse pelaaja', value: 'ok', needsTarget: true, primary: true }, { label: 'Peruuta', value: 'cancel' }], info: () => '' });
-    if (d1.btn !== 'ok' || !d1.target) return; pc = d1.target;
-    const cells = neighborCells(p, pc);
-    S.selected = pc; sync();
-    const d2 = await decide(p, { msg: `${nameHTML(p)}: Move – valitse ruutu, johon ${esc(pc.name)} siirtyy.`, cells, buttons: [{ label: 'Siirrä', value: 'ok', needsCell: true, primary: true }, { label: 'Peruuta', value: 'cancel' }], info: () => '' });
-    if (d2.btn !== 'ok' || !d2.cell) return; cell = d2.cell;
+    if (d1.btn !== 'ok' || !d1.target) { S.selected = null; sync(); return; } pc = d1.target;
   }
+  if (!cell || !neighborCells(p, pc).some(o => !o.disabled && o.nr === cell.r && o.nc === cell.c)) {
+    cell = null;
+    S.selected = pc; sync();
+    const cells = neighborCells(p, pc);
+    const d2 = await decide(p, { msg: `${nameHTML(p)}: Move – valitse korostetuista ruuduista, johon ${esc(pc.name)} siirtyy.`, cells, buttons: [{ label: 'Siirrä', value: 'ok', needsCell: true, primary: true }, { label: 'Peruuta', value: 'cancel' }], info: () => '' });
+    if (d2.btn !== 'ok' || !d2.cell) { S.selected = null; sync(); return; } cell = d2.cell;
+  }
+  S.selected = null;
   await useCard(p, card);
   log(`${esc(pc.name)} siirtyy Move-kortilla ruutuun.`, 'hi');
   pc.r = cell.r; pc.c = cell.c; sync(); await sleep(700);
