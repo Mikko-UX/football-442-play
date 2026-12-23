@@ -641,10 +641,15 @@ async function cornerKick(ctx) {
   const rows = p === 0 ? [1, 2] : [7, 8], squares = [];
   for (const r of rows) for (let c = 1; c <= 4; c++) squares.push({ r, c });
   // kussakin ruudussa saa olla enintään yksi pelaaja per joukkue → enintään 8 puolustajaa ja 8 hyökkääjää (muut pysyvät pois kentältä)
-  let attackers = shuffle(ctx.parts.filter(x => x !== taker)), defenders = shuffle(T(q).pieces.filter(x => x.pos !== 'GK'));
-  for (const t of S.teams) for (const pc of t.pieces) if (pc.pos !== 'GK' && pc !== taker) { pc.r = null; pc.c = null; }
-  const extra = attackers.slice(squares.length); attackers = attackers.slice(0, squares.length); defenders = defenders.slice(0, squares.length);
+  let attackers = shuffle(ctx.parts.filter(x => x !== taker)), defenders = shuffle(T(q).pieces.filter(x => x.pos === 'DEF' || x.pos === 'MID'));
+  const extra = attackers.slice(squares.length); attackers = attackers.slice(0, squares.length);
+  defenders = defenders.slice(0, squares.length);
   ctx.parts = ctx.parts.filter(x => !extra.includes(x)); extra.forEach(x => { x.inAtt = false; x.line = -1; });
+  // kaikki pelaajat pysyvät kentällä: hyökkäykseen valitsemattomat palaavat omalle alueelleen puolustamaan
+  for (const pc of T(p).pieces) if (pc.pos !== 'GK' && pc !== taker && !ctx.parts.includes(pc) && pc.home) { pc.r = pc.home.r; pc.c = pc.home.c; }
+  // puolustavan joukkueen hyökkääjät kärkkyvät omalla kentänpuoliskollaan vastahyökkäystä
+  for (const pc of T(q).pieces) if (pc.pos === 'FWD' && pc.home) { pc.r = pc.home.r; pc.c = pc.home.c; }
+  for (const pc of [...attackers, ...defenders]) { pc.r = null; pc.c = null; }
   sync(); await sleep(400);
   const sqD = shuffle(squares), sqA = shuffle(squares);
   defenders.forEach((d, i) => { d.r = sqD[i].r; d.c = sqD[i].c; });
