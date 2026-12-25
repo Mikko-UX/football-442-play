@@ -479,3 +479,7 @@ mark.need{outline:2px solid #fff;animation:pulse 1.2s infinite}
 
 .goalres{margin:6px 0 10px;text-align:center}.goalres h3{color:var(--gold);margin:6px 0}.goalres p{margin:6px 0;line-height:1.5}
 .goalres .ast{opacity:.7}
+
+.tok.diving{transition:left .55s,top .35s cubic-bezier(.2,.7,.3,1),opacity .3s}
+.tok.diving .shirt{transform:rotate(var(--dive,0deg)) scale(1.2);transition:transform .45s ease-out}
+.tok.diving .nm{opacity:.9}

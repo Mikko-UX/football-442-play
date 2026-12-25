@@ -296,6 +296,7 @@ function sync() {
   for (const tm of S.teams) for (const pc of tm.pieces) { if (pc.r == null) continue; (cells[pc.r + ',' + pc.c] ||= []).push(pc); }
   for (const tm of S.teams) for (const pc of tm.pieces) {
     const e = pc.el; if (!e) continue;
+    if (pc.pen) { pc.x = pc.pen.x; pc.y = pc.pen.y; pc.ox = 0; pc.oy = 0; e.style.left = `${pc.x}%`; e.style.top = `${pc.y}%`; e.classList.remove('off'); e.classList.remove('selectable', 'selected', 'carrier', 'offside'); e.style.zIndex = 5; continue; }
     if (pc.r == null) { e.classList.add('off'); continue; }
     const grp = cells[pc.r + ',' + pc.c], i = grp.indexOf(pc), n = grp.length, off = i - (n - 1) / 2;
     pc.x = (8 - pc.r + 0.5) / 8 * 100; pc.y = (pc.c + 0.5) / 6 * 100; pc.ox = off * 5; pc.oy = off * 3.2;
@@ -1038,6 +1039,15 @@ async function playHalf(h) {
 // yksi rangaistuspotku: potkaisija vs maalivahti, maalintekokortit sallittu. Palauttaa true jos maali
 async function penaltyKick(a, k) {
   const d = 1 - a, gk = T(d).gk; highlight([k, gk]); startVs();
+  // rangaistuspotkun näyttämö: vain potkaisija, maalivahti ja pallo kentällä
+  const dir = a === 0 ? 1 : -1, spotX = 50 + dir * 38, goalX = a === 0 ? 103.1 : -3.1, deep = a === 0 ? 1.2 : -1.2;
+  for (const t of S.teams) for (const pc of t.pieces) { pc.pen = null; pc.r = null; pc.el && pc.el.classList.remove('diving'); }
+  // pelaajat juoksevat kentälle: potkaisija keskipisteeltä, maalivahti sivusta maalille
+  const place = (pc, p) => { pc.el.style.transition = 'none'; pc.pen = p; sync(); void pc.el.offsetWidth; pc.el.style.transition = ''; };
+  S.ball = null; S.ballOverride = null; sync();
+  place(k, { x: 50, y: 82 }); place(gk, { x: a === 0 ? 99 : 1, y: 8 }); await sleep(120);
+  k.pen = { x: spotX - dir * 10, y: 50 }; gk.pen = { x: a === 0 ? 99 : 1, y: 50 }; sync(); await sleep(900);
+  S.ballOverride = { x: spotX, y: 50, ox: 0, oy: 0, r: 1 }; sync(); await sleep(250);
   showDuel(k, gk, `Potkutaito <mark>${k.shot}</mark>`, `Torjuntataito <mark>${gk.save}</mark>`);
   const pGoal = (c, bD = 0) => pGE(k.shot + (c && c.type === 'shot' ? c.v : 0), gk.save + bD, true);
   const ca = await decide(a, {
@@ -1062,7 +1072,16 @@ async function penaltyKick(a, k) {
   const vd = await roll(d, 10, `Torjunta: ${gk.name}`, { vs: true, good: x => x >= needS, hint: `Potkaisija heitti <b>${va}</b> → potku <b>${kick}</b>. Torjut, jos torjunta ${gk.save + bD}+D10 ≥ ${kick}: ${fmtNeed(needS, '≥')}.` });
   const goal = kick > gk.save + vd + bD;
   log(`${goal ? 'Maali' : 'Torjuttu'}: ${esc(k.name)} ${k.shot}+${va}${bA ? '+' + bA : ''} vs ${esc(gk.name)} ${gk.save}+${vd}${bD ? '+' + bD : ''}`, goal ? 'goal' : 'hi');
-  highlight([]); hideDuel(); return goal;
+  highlight([]); hideDuel();
+  // animaatio: potkaisija juoksee pallolle, potkaisee, pallo lentää maalin kulmaan ja maalivahti sukeltaa
+  const s = Math.random() < 0.5 ? -1 : 1, ty = 50 + s * (9 + Math.random() * 7);
+  k.pen = { x: spotX - dir * 3, y: 50 }; sync(); await sleep(650);
+  k.pen = { x: spotX - dir * 1, y: 50 }; sync(); await sleep(150);
+  const gy = goal ? (Math.random() < 0.75 ? 50 - s * (6 + Math.random() * 6) : 50) : ty;
+  S.ballOverride = { x: goalX, y: ty, ox: goal ? deep : 0, oy: 0, r: 1 };
+  gk.el.style.setProperty('--dive', `${(gy >= 50 ? 1 : -1) * (gy === 50 ? 0 : 70) * dir * -1}deg`); gk.el.classList.add('diving'); gk.pen = { x: gk.pen.x, y: gy }; sync(); await sleep(1100);
+  if (goal) sfx.goal();
+  return goal;
 }
 // rangaistuspotkukilpailun tulostaulu kentän sivuilla: potkijat, onnistuneet/ohi menneet potkut ja maalitilanne
 const penBoard = {
@@ -1083,6 +1102,7 @@ const penBoard = {
   },
   hide() { $$('.penboard,#penscore').forEach(e => e.remove()); },
 };
+function penClear() { for (const t of S.teams) for (const pc of t.pieces) { pc.pen = null; pc.el && pc.el.classList.remove('diving'); } S.ballOverride = null; S.ball = null; sync(); }
 async function shootout() {
   sfx.whistle();
   await banner('RANGAISTUSPOTKUT', '', 1500);
@@ -1099,12 +1119,12 @@ async function shootout() {
       await banner(goal ? 'MAALI' : 'TORJUTTU', `${esc(k.name)} · ${sc[0]} – ${sc[1]}`, 900);
       if (rd < 5) { // ratkesiko jo ennen viidettä kierrosta?
         const left0 = 5 - rd - (t === 0 ? 1 : 0), left1 = 5 - rd - 1;
-        if (sc[0] > sc[1] + left1 || sc[1] > sc[0] + left0) { await sleep(800); penBoard.hide(); return { sc, goals, misses }; }
+        if (sc[0] > sc[1] + left1 || sc[1] > sc[0] + left0) { await sleep(800); penBoard.hide(); penClear(); return { sc, goals, misses }; }
       }
     }
     if (rd >= 4 && sc[0] !== sc[1]) break;
   }
-  await sleep(800); penBoard.hide();
+  await sleep(800); penBoard.hide(); penClear();
   return { sc, goals, misses };
 }
 // joukkueen vaakuna: kilpi joukkueen väreillä ja nimen alkukirjaimilla
